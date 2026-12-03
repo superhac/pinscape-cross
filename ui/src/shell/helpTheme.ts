@@ -1,8 +1,9 @@
-// Dark theme for the bundled upstream help pages. Their Help.css (synced from
-// upstream, so not edited here) has fixed light colors; in dark mode we add an
-// override stylesheet to each page as it loads, and keep it in step with
-// theme changes while the page stays open.
-import { isDarkTheme } from "../prefs/appearance";
+// Dark theme and text size for the bundled upstream help pages. Their Help.css
+// (synced from upstream, so not edited here) has fixed light colors and a
+// fixed 10pt font; we add an override stylesheet to each page as it loads,
+// zoom it to match Preferences › Text size, and keep both in step with
+// changes while the page stays open.
+import { helpPageZoom, isDarkTheme } from "../prefs/appearance";
 
 const STYLE_ID = "pinscape-cross-dark";
 const ATTR = "data-pc-dark";
@@ -53,6 +54,8 @@ function apply(doc: Document) {
     (doc.head ?? root).appendChild(style);
   }
   root.toggleAttribute(ATTR, isDarkTheme());
+  // zoom (not font-size) because Help.css sizes text in absolute pt units.
+  root.style.setProperty("zoom", String(helpPageZoom()));
 }
 
 function refreshAll() {
@@ -71,6 +74,7 @@ export function themeHelpPage(doc: Document) {
   if (!listening) {
     listening = true;
     window.addEventListener("pinscape-theme-change", refreshAll);
+    window.addEventListener("pinscape-font-size-change", refreshAll);
     window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", refreshAll);
   }
 }
