@@ -9,6 +9,18 @@ app shows them in its update notice, so write entries for end users.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-03
+
+### Added
+
+- **WS2812 (NeoPixel) LED strips**: the config editor knows the new `ws2812` section and
+  `ws2812` output ports (autocomplete, hover help, reference page with a wiring diagram), and
+  the RGB status light can now use any output port, such as a WS2812 LED, instead of only
+  GPIO pins. The Outputs tab shows each strip with its LEDs' colour channels labelled the way
+  the config writes them (for example `3G` for the third LED's green channel), the DOF
+  helper lists them as physical ports, and the Pinout tab shows a strip's data pin as an
+  output. Needs Pinscape Pico firmware with WS2812 support.
+
 ## [0.7.1] - 2026-12-02
 
 ### Fixed
@@ -109,7 +121,8 @@ Windows-only Pinscape Pico GUI Config Tool.
   open" until it was replugged; devices that fail to open are now retried every 2 seconds.
 - After printing, the config editor's minimap stayed blank until the tab was switched.
 
-[Unreleased]: https://github.com/superhac/pinscape-cross/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/superhac/pinscape-cross/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/superhac/pinscape-cross/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/superhac/pinscape-cross/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/superhac/pinscape-cross/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/superhac/pinscape-cross/compare/v0.5.0...v0.6.0
