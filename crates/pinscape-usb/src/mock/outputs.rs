@@ -124,6 +124,11 @@ impl Default for State {
             port(pf::FLIPPER_LOGIC | pf::NOISY, 0, dt::GPIO, 18, "Bumper Solenoid", false),
             // ZB Launch Mode signal from DOF (device type "zblaunch")
             port(0, 0, dt::ZBLAUNCH, 0, "ZB Launch", false),
+            // A WS2812 RGB strip (ws2812[0]): one port per colour channel of
+            // LED 1 (ports 0-2 = "1R", "1G", "1B").
+            port(0, 0, dt::WS2812, 0, "Undercab Red", true),
+            port(0, 0, dt::WS2812, 1, "Undercab Green", true),
+            port(0, 0, dt::WS2812, 2, "Undercab Blue", true),
         ];
         let devices = vec![
             gpio_device(&[(15, pt::PWM), (16, pt::PWM), (17, pt::DIGITAL), (18, pt::DIGITAL)]),
@@ -143,6 +148,11 @@ impl Default for State {
             MockOutDev::new(
                 RawDevDesc { addr: 0x130, num_ports: 24, num_ports_per_chip: 24, pwm_res: 256, config_index: 0, dev_type: dt::PWMWORKER },
                 [vec![pt::PWM; 2], vec![pt::UNUSED; 22]].concat(),
+            ),
+            // An 8-LED WS2812 RGB strip with the first LED in use.
+            MockOutDev::new(
+                RawDevDesc { addr: 0, num_ports: 24, num_ports_per_chip: 3, pwm_res: 256, config_index: 0, dev_type: dt::WS2812 },
+                [vec![pt::PWM; 3], vec![pt::UNUSED; 21]].concat(),
             ),
         ];
         State {
@@ -371,7 +381,7 @@ mod tests {
     fn config_query() {
         let (mut c, _) = client();
         let ports = c.query_logical_ports().unwrap();
-        assert_eq!(ports.len(), 15);
+        assert_eq!(ports.len(), 18);
         assert_eq!(ports[0].port, 1);
         assert_eq!(ports[0].name.as_deref(), Some("Left Flipper"));
         assert!(ports[0].flipper_logic && ports[0].noisy);
@@ -386,7 +396,7 @@ mod tests {
         assert_eq!(c.query_logical_port_name(3).unwrap(), "Knocker");
 
         let devs = c.query_output_devices_full().unwrap();
-        assert_eq!(devs.len(), 5);
+        assert_eq!(devs.len(), 6);
         assert_eq!(devs[0].dev_type_name, "GPIO");
         assert_eq!(devs[0].port_types[15], pt::PWM);
         assert_eq!(devs[0].port_types[17], pt::DIGITAL);
@@ -398,6 +408,8 @@ mod tests {
         assert_eq!(devs[3].dev_type_name, "74HC595");
         assert_eq!((devs[4].dev_type_name, devs[4].config_index), ("PWMWorker", 0));
         assert_eq!((devs[4].i2c_bus, devs[4].i2c_addr), (Some(1), Some(0x30)));
+        assert_eq!((devs[5].dev_type_name, devs[5].num_ports_per_chip, devs[5].pwm_res), ("WS2812", 3, 256));
+        assert_eq!((ports[16].dev_type, ports[16].dev_port), (dt::WS2812, 1));
         let total: usize = devs.iter().map(|d| d.num_ports as usize).sum();
         assert_eq!(c.query_device_port_levels().unwrap().len(), total);
     }

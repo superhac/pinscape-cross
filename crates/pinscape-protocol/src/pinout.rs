@@ -168,7 +168,7 @@ pub fn classify(port: &GpioPort) -> Category {
     let has = |keys: &[&str]| keys.iter().any(|k| u.contains(k));
     if u.starts_with("button") || has(&["74hc165", "pca9555", "gpio() axis"]) {
         Category::Button
-    } else if u.starts_with("output") || has(&["tlc5940", "tlc5947", "tlc59116", "74hc595", "pca9685"]) {
+    } else if u.starts_with("output") || has(&["tlc5940", "tlc5947", "tlc59116", "74hc595", "pca9685", "ws2812"]) {
         Category::Output
     } else if u.starts_with("ir rx") || u.starts_with("ir tx") {
         Category::Ir
@@ -430,6 +430,7 @@ mod tests {
         assert_eq!(used("TLC5940[0] (SCLK)", 6), Category::Output);
         assert_eq!(used("74HC595[1] (LATCH)", FUNC_SIO), Category::Output);
         assert_eq!(used("TLC59116 (RESET)", FUNC_SIO), Category::Output);
+        assert_eq!(used("WS2812[0] DIN", 6), Category::Output);
         assert_eq!(used("I2C0 SDA", FUNC_I2C), Category::I2c);
         assert_eq!(used("I2C1 SCL", FUNC_I2C), Category::I2c);
         assert_eq!(used("UART0 TX", FUNC_UART), Category::Uart);

@@ -14,6 +14,8 @@ export const DEV = {
   PWMWORKER: 9,
   TLC5947: 10,
   SHAREGROUP: 11,
+  /** WS2812 LED strip: each port is one colour channel of one LED. */
+  WS2812: 12,
 } as const;
 
 /** Physical port usage (OutputDevPortDesc::TYPE_*). */
@@ -95,9 +97,25 @@ export function portMax(d: OutputDevice, port: number): number {
   return Math.max(1, d.pwmRes - 1);
 }
 
-/** Native port label, e.g. "GP15", "OUT7", "LED3". */
-export function pinLabel(devType: number, port: number): string {
+/**
+ * WS2812 port label in the config's own notation: LED number from 1 plus the
+ * colour channel, e.g. "3G". Ports run in groups of `perChip` per LED (3 for
+ * RGB, 4 for RGBW) in R, G, B, W order; anything else is taken as 3.
+ * Mirrors `ws2812_port_label` in crates/pinscape-protocol/src/outputs.rs.
+ */
+export function ws2812PortLabel(port: number, perChip: number): string {
+  const n = perChip === 3 || perChip === 4 ? perChip : 3;
+  return `${Math.floor(port / n) + 1}${"RGBW"[port % n]}`;
+}
+
+/**
+ * Native port label, e.g. "GP15", "OUT7", "LED3", "3G".
+ * `perChip` is the device's ports per chip (WS2812 colour channels per LED).
+ */
+export function pinLabel(devType: number, port: number, perChip = 3): string {
   switch (devType) {
+    case DEV.WS2812:
+      return ws2812PortLabel(port, perChip);
     case DEV.GPIO:
       return `GP${port}`;
     case DEV.PCA9685:
@@ -119,8 +137,11 @@ export function deviceLabel(d: OutputDevice): string {
   return d.i2cAddr != null ? `${base} (I2C${d.i2cBus} 0x${d.i2cAddr.toString(16).padStart(2, "0")})` : base;
 }
 
-/** Logical port's mapping, e.g. "GPIO GP15", "TLC5940[0] OUT7", "Virtual". */
-export function mappingLabel(p: LogicalPort): string {
+/**
+ * Logical port's mapping, e.g. "GPIO GP15", "TLC5940[0] OUT7", "Virtual".
+ * `devices` supplies WS2812 channels per LED (RGB is assumed without it).
+ */
+export function mappingLabel(p: LogicalPort, devices: OutputDevice[] = []): string {
   switch (p.devType) {
     case DEV.VIRTUAL:
       return "Virtual";
@@ -131,6 +152,11 @@ export function mappingLabel(p: LogicalPort): string {
     case DEV.GPIO:
       return `GPIO GP${p.devPort}`;
     default:
-      return `${p.devTypeName}[${p.devId}] ${pinLabel(p.devType, p.devPort)}`;
+      return `${p.devTypeName}[${p.devId}] ${pinLabel(p.devType, p.devPort, perChipOf(p, devices))}`;
   }
+}
+
+/** Ports per chip of the device a logical port maps to (0 if not listed). */
+function perChipOf(p: LogicalPort, devices: OutputDevice[]): number {
+  return devices.find((d) => d.devType === p.devType && d.configIndex === p.devId)?.numPortsPerChip ?? 0;
 }

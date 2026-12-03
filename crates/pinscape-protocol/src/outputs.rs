@@ -60,6 +60,8 @@ pub mod dev_type {
     pub const PWMWORKER: u8 = 9;
     pub const TLC5947: u8 = 10;
     pub const SHAREGROUP: u8 = 11;
+    /// WS2812 LED strip: each port is one colour channel of one LED.
+    pub const WS2812: u8 = 12;
 }
 
 /// `OutputDevPortDesc::TYPE_*` physical port usage.
@@ -93,8 +95,20 @@ pub fn dev_type_name(t: u8) -> &'static str {
         dev_type::PWMWORKER => "PWMWorker",
         dev_type::TLC5947 => "TLC5947",
         dev_type::SHAREGROUP => "Share group",
+        dev_type::WS2812 => "WS2812",
         _ => "Unknown",
     }
+}
+
+/// WS2812 port label in the config's own notation: the LED number, starting
+/// at 1, plus the colour channel, e.g. "3G" (JSONConfigRef
+/// `outputs[].device.type="ws2812".port`). Ports run in groups of
+/// `per_chip` per LED (3 for RGB strips, 4 for RGBW), in R, G, B, W order;
+/// a `per_chip` outside 3..=4 is taken as 3.
+pub fn ws2812_port_label(port: u16, per_chip: u16) -> String {
+    let n = if (3..=4).contains(&per_chip) { per_chip } else { 3 };
+    let ch = ["R", "G", "B", "W"][(port % n) as usize];
+    format!("{}{ch}", port / n + 1)
 }
 
 /// True for device types addressed over I2C (`addr` = `(bus << 8) | addr7`).
@@ -518,6 +532,18 @@ mod tests {
         assert!(LogicalPort::decode_all(&[8, 0, 0, 0, 3, 0, 0, 0]).is_err());
         // empty list is fine
         assert_eq!(LogicalPort::decode_all(&encode_logical_ports(&[])).unwrap(), vec![]);
+    }
+
+    #[test]
+    fn ws2812_labels() {
+        assert_eq!(dev_type_name(dev_type::WS2812), "WS2812");
+        // RGB: ports 0,1,2 = LED 1; port 7 = LED 3 green
+        let rgb: Vec<String> = [0, 1, 2, 3, 7].iter().map(|&p| ws2812_port_label(p, 3)).collect();
+        assert_eq!(rgb, ["1R", "1G", "1B", "2R", "3G"]);
+        // RGBW: port 3 = LED 1 white, port 4 = LED 2 red
+        assert_eq!((ws2812_port_label(3, 4), ws2812_port_label(4, 4)), ("1W".into(), "2R".into()));
+        // a missing or odd per-chip count falls back to RGB
+        assert_eq!((ws2812_port_label(4, 0), ws2812_port_label(4, 7)), ("2G".into(), "2G".into()));
     }
 
     #[test]

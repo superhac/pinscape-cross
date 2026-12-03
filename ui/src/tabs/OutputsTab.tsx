@@ -418,7 +418,7 @@ function LogicalView({
                 <tr key={p.port} className={testMode ? "dim" : ""}>
                   <td>{p.port}</td>
                   <td className="out-name">{p.name ?? <span className="muted">—</span>}</td>
-                  <td>{mappingLabel(p)}</td>
+                  <td>{mappingLabel(p, cfg.devices)}</td>
                   <td className="out-flags">
                     {p.noisy && <span className="out-flag" title="Noisy: off in Night Mode">noisy</span>}
                     {p.flipperLogic && <span className="out-flag warn" title="Flipper/Chime Logic time limit">flipper</span>}
@@ -495,6 +495,13 @@ function DeviceCard({
   setPhysical: (d: OutputDevice, port: number, level: number) => void;
 }) {
   const chips = d.numPortsPerChip > 0 ? Math.max(1, Math.round(d.numPorts / d.numPortsPerChip)) : 1;
+  // A WS2812 strip is a chain of LEDs, each LED a "chip" of 3 (RGB) or 4 (RGBW) colour channels.
+  const ws2812 = d.devType === DEV.WS2812;
+  const sizeText = ws2812
+    ? `${chips} LED${chips === 1 ? "" : "s"} × ${d.numPortsPerChip === 4 ? "RGBW" : "RGB"}`
+    : chips > 1
+      ? `${chips} chips × ${d.numPortsPerChip} ports`
+      : `${d.numPorts} ports`;
   const ports = Array.from({ length: d.numPorts }, (_, i) => i).filter(
     (i) => showUnused || (d.portTypes[i] ?? PORT_TYPE.UNUSED) !== PORT_TYPE.UNUSED,
   );
@@ -518,7 +525,7 @@ function DeviceCard({
         <span>{d.devTypeName}</span>
         <span>config #{d.configIndex}</span>
         {d.i2cAddr != null && <span>I2C{d.i2cBus} 0x{d.i2cAddr.toString(16).padStart(2, "0")}</span>}
-        <span>{chips > 1 ? `${chips} chips × ${d.numPortsPerChip} ports` : `${d.numPorts} ports`}</span>
+        <span>{sizeText}</span>
         <span>{res}</span>
       </div>
       {ports.length === 0 && <p className="muted small">No ports in use.</p>}
@@ -529,11 +536,15 @@ function DeviceCard({
           const live = levels?.[d.firstPort + i] ?? 0;
           const v = shown(`D${d.devType}:${d.configIndex}:${i}`, live);
           const mapped = reverseMap.get(`${d.devType}:${d.configIndex}:${i}`) ?? [];
-          const chipNote = chips > 1 ? `chip ${Math.floor(i / d.numPortsPerChip)}, pin ${i % d.numPortsPerChip}` : "";
+          const chipNote = ws2812
+            ? `LED ${Math.floor(i / d.numPortsPerChip) + 1}, port ${i}`
+            : chips > 1
+              ? `chip ${Math.floor(i / d.numPortsPerChip)}, pin ${i % d.numPortsPerChip}`
+              : "";
           return (
             <div key={i} className={`out-dport ${type === PORT_TYPE.UNUSED ? "unused" : ""}`}>
               <span className="out-pin" title={chipNote}>
-                {pinLabel(d.devType, i)}
+                {pinLabel(d.devType, i, d.numPortsPerChip)}
               </span>
               <span className="out-ptype small muted">
                 {type === PORT_TYPE.PWM ? "pwm" : type === PORT_TYPE.DIGITAL ? "digital" : "unused"}
@@ -559,7 +570,7 @@ function DeviceCard({
                   value={v}
                   disabled={!enabled || type === PORT_TYPE.UNUSED}
                   onChange={(e) => setPhysical(d, i, Number(e.target.value))}
-                  aria-label={`${pinLabel(d.devType, i)} level`}
+                  aria-label={`${pinLabel(d.devType, i, d.numPortsPerChip)} level`}
                 />
               )}
             </div>

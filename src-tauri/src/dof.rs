@@ -36,7 +36,7 @@
 
 use std::collections::BTreeMap;
 
-use pinscape_protocol::outputs::{dev_type as dt, LogicalPort, OutputDevice};
+use pinscape_protocol::outputs::{dev_type as dt, ws2812_port_label, LogicalPort, OutputDevice};
 use pinscape_usb as usb;
 use serde::Serialize;
 use tauri::State;
@@ -133,8 +133,10 @@ pub struct DofReport {
 }
 
 /// Pin label on a device (same scheme as the Outputs tab, ui/src/lib/api-outputs.ts `pinLabel`).
-pub fn pin_label(dev_type: u8, port: u8) -> String {
+/// `per_chip` is the device's ports per chip, used for WS2812 colour channels per LED.
+pub fn pin_label(dev_type: u8, port: u8, per_chip: u16) -> String {
     match dev_type {
+        dt::WS2812 => ws2812_port_label(port.into(), per_chip),
         dt::GPIO => format!("GP{port}"),
         dt::PCA9685 | dt::TLC59116 => format!("LED{port}"),
         dt::HC595 => format!("Q{port}"),
@@ -148,7 +150,15 @@ fn kind_of(dev_type: u8) -> &'static str {
         dt::VIRTUAL => "virtual",
         dt::SHAREGROUP => "shareGroup",
         dt::ZBLAUNCH => "zbLaunch",
-        dt::GPIO | dt::TLC59116 | dt::TLC5940 | dt::PCA9685 | dt::PCA9555 | dt::HC595 | dt::PWMWORKER | dt::TLC5947 => {
+        dt::GPIO
+        | dt::TLC59116
+        | dt::TLC5940
+        | dt::PCA9685
+        | dt::PCA9555
+        | dt::HC595
+        | dt::PWMWORKER
+        | dt::TLC5947
+        | dt::WS2812 => {
             "physical"
         }
         _ => "unknown",
@@ -187,7 +197,15 @@ pub fn build_ports(ports: &[LogicalPort], devices: &[OutputDevice]) -> Vec<DofPo
                 name: p.name.clone().filter(|n| !n.is_empty()),
                 kind,
                 device: device_label(p, devices),
-                pin: if kind == "physical" { pin_label(p.dev_type, p.dev_port) } else { String::new() },
+                pin: if kind == "physical" {
+                    let per_chip = devices
+                        .iter()
+                        .find(|d| d.dev_type == p.dev_type && d.config_index == p.dev_id)
+                        .map_or(0, |d| d.num_ports_per_chip);
+                    pin_label(p.dev_type, p.dev_port, per_chip)
+                } else {
+                    String::new()
+                },
                 noisy: p.noisy,
                 gamma: p.gamma,
                 inverted: p.inverted,
@@ -718,6 +736,14 @@ mod tests {
                 config_index: 1,
                 dev_type: dt::PCA9555,
             },
+            pinscape_protocol::outputs::RawDevDesc {
+                addr: 0,
+                num_ports: 40,
+                num_ports_per_chip: 4,
+                pwm_res: 256,
+                config_index: 1,
+                dev_type: dt::WS2812,
+            },
         ]))
         .unwrap();
         let ports = vec![
@@ -726,6 +752,8 @@ mod tests {
             lp(3, 0, dt::ZBLAUNCH, 0, 0, "ZB"),
             lp(4, 0, dt::TLC5947, 2, 23, ""),
             lp(5, 0, 99, 0, 0, "Future"),
+            lp(6, 0, dt::WS2812, 1, 7, "RGBW strip"),
+            lp(7, 0, dt::WS2812, 0, 7, "No device entry: RGB"),
         ];
         let rows = build_ports(&ports, &devs);
         assert_eq!(rows[0].output_label(), "PCA9555[1] (I2C1 0x20) IO1_3");
@@ -733,6 +761,8 @@ mod tests {
         assert_eq!((rows[2].kind, rows[2].pin.as_str()), ("zbLaunch", ""));
         assert_eq!(rows[3].output_label(), "TLC5947[2] OUT23");
         assert_eq!(rows[4].kind, "unknown");
+        assert_eq!((rows[5].kind, rows[5].output_label().as_str()), ("physical", "WS2812[1] 2W"));
+        assert_eq!(rows[6].output_label(), "WS2812[0] 3G");
         let probs = find_problems(&unit(1), Some(true), &rows, &[]);
         assert!(probs.iter().any(|p| p.ports == vec![5] && p.severity == "warning"));
         assert!(probs.iter().any(|p| p.ports == vec![3] && p.message.contains("ZB Launch")));
